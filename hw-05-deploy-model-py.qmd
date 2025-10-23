@@ -1,0 +1,188 @@
+---
+title: "Model Card: your model title"
+format: typst
+execute:
+  echo: false
+  message: false
+  warning: false
+---
+
+```{python}
+from IPython.display import display, Markdown
+import datetime
+display(Markdown(f"""
+###### {datetime.date.today()}
+"""))
+```
+
+```{python}
+#| tags: [parameters]
+#| include: false
+import pins
+from dotenv import load_dotenv, find_dotenv
+
+load_dotenv(find_dotenv())
+
+board = pins.board_gcs(path = "info-4940-models/bcs88/", allow_pickle_read = True)
+```
+
+```{python}
+#| include: false
+import datetime
+import pandas as pd
+import plotly.express as px
+from sklearn import metrics
+import vetiver
+
+v = vetiver.VetiverModel.from_pin(board, "grass-null-model-py", version = "20251022T155309Z-1e2bb")
+```
+
+A [model card](https://doi.org/10.1145/3287560.3287596) provides brief, transparent, responsible reporting for a trained machine learning model.
+
+## Model details
+
+- Developed by PERSON AND/OR TEAM
+```{python}
+model_desc = v.description
+num_features = len(v.prototype.construct().dict())
+
+display(Markdown(f"""
+- A {model_desc} using {num_features} feature{'s'[:num_features^1]}.
+"""))
+```
+
+- More details about how model was developed and what it is predicting
+- More details on feature engineering and/or data preprocessing for model
+
+```{python}
+import re
+
+version = v.metadata.version
+match = re.match(r"(\d{8}T\d{6})", version)
+if match:
+    time_created = datetime.datetime.strptime(match.group(1), '%Y%m%dT%H%M%S').strftime('%Y-%m-%d %H:%M:%S')
+else:
+    time_created = "Unknown"
+
+display(Markdown(f"""
+- Version {version} was created at {time_created}
+"""))
+```
+
+- Citation and/or license details for the model
+- If you have questions about this model, please contact PERSON@ORG.ORG
+
+## Intended use
+
+- The primary intended uses of this model are ...
+- The primary intended users of this model are ...
+- Some use cases are out of scope for this model, such as ...
+
+## Important aspects/factors
+
+- Aspects or factors (demographic, environmental, technical) that are relevant to the context of this model are ...
+- In evaluating this model, we examined aspects such as ...
+
+## Metrics
+
+- The metrics used to evaluate this model are ...
+- These metrics are computed via ...
+- We chose these metrics because ...
+
+## Training data & evaluation data
+
+- The training dataset for this model was ...
+- The training dataset for this model has the "prototype" or signature:
+```{python}
+v.prototype.model_json_schema()
+```
+
+- The evaluation dataset used in this model card is ...
+- We chose this evaluation data because ...
+
+
+## Quantitative analyses
+```{python}
+# | include: false
+## consider using a package like Pandas Profiling for automated EDA
+
+gss_val = pd.read_feather("data/gss-val.feather")
+```
+
+## Overall model performance
+
+```{python}
+## compute predictions for your evaluation data
+
+# Predict probabilities and classes for validation set
+X_val = gss_val.drop(columns=["grass"])
+y_val = gss_val["grass"]
+
+# Get predicted probabilities for each class
+proba = v.model.predict_proba(X_val)
+class_index = list(v.model.classes_).index("should be legal") 
+y_prob_pos = proba[:, class_index]
+y_pred = v.model.predict(X_val)
+
+from sklearn.metrics import accuracy_score, brier_score_loss, roc_auc_score
+
+metrics_val = {
+    "accuracy": accuracy_score(y_val, y_pred),
+    "roc_auc": roc_auc_score(y_val, y_prob_pos),
+    "brier_class": brier_score_loss(y_val, y_prob_pos, pos_label=1),
+}
+
+pd.DataFrame(metrics_val.items(), columns=["Metric", "Value"])
+```
+
+## Disaggregated model performance
+
+```{python}
+results = []
+for race, group in gss_val.groupby("race"):
+    X_group = group.drop(columns=["grass"])
+    y_group = group["grass"]
+    proba_group = v.model.predict_proba(X_group)
+    class_index = list(v.model.classes_).index("should be legal")
+    y_prob_pos_group = proba_group[:, class_index]
+    y_pred_group = v.model.predict(X_group)
+    try:
+        roc_auc = roc_auc_score(y_group, y_prob_pos_group)
+    except ValueError:
+        roc_auc = None  # Not enough classes for ROC AUC
+    try:
+        brier = brier_score_loss(y_group, y_prob_pos_group, pos_label=1)
+    except ValueError:
+        brier = None
+    results.append({
+        "race": race,
+        "accuracy": accuracy_score(y_group, y_pred_group),
+        "roc_auc": roc_auc,
+        "brier_class": brier,
+        "n": len(group)
+    })
+
+pd.DataFrame(results)
+```
+
+## Visualize model performance
+
+```{python}
+# calibration plot or some other information
+```
+
+## Make a custom plot
+
+```{python}
+# add code here
+```
+
+## Ethical considerations
+
+- We considered ...
+
+## Caveats & recommendations
+
+- This model does ...
+- This model does not ...
+- We recommend ...

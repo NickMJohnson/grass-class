@@ -1,0 +1,18 @@
+[project]
+name = "template-repo"
+version = "0.1.0"
+description = "Add your description here"
+readme = "README.md"
+requires-python = ">=3.13"
+dependencies = [
+    "gcsfs>=2025.9.0",
+    "numpy>=2.3.2",
+    "pandas>=2.3.2",
+    "plotnine>=0.15.0",
+    "pyarrow>=21.0.0",
+    "quarto-cli>=1.7.33",
+    "scikit-learn>=1.7.1",
+    "scipy>=1.16.2",
+    "seaborn>=0.13.2",
+    "vetiver>=0.2.6",
+]

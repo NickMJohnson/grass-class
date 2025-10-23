@@ -1,0 +1,127 @@
+---
+title: "Model Card: your model title"
+date: today
+format: typst
+params:
+  board: !expr library(googleCloudStorageR); pins::board_gcs(bucket = "info-4940-models", prefix = "bcs88/")
+  name: grass-null-model
+  version: 20251022T135948Z-5140c
+execute:
+  echo: false
+  warning: false
+  message: false
+---
+
+```{r}
+#| label: setup
+#| include: false
+
+library(tidyverse)
+library(vetiver)
+library(pins)
+library(yardstick)
+library(arrow)
+
+v <- vetiver_pin_read(params$board, params$name, version = params$version)
+v_meta <- pin_meta(params$board, params$name)
+theme_set(theme_light())
+```
+
+A [model card](https://doi.org/10.1145/3287560.3287596) provides brief, transparent, responsible reporting for a trained machine learning model.
+
+# Model details
+
+- Developed by PERSON AND/OR TEAM
+- `r cli::pluralize("{v$description} using {ncol(v$prototype)} feature{?s}")`
+- More details about how model was developed and what it is predicting
+- More details on feature engineering and/or data preprocessing for model
+- Version `r v$metadata$version` of this model was published at `r v_meta$created`
+- Citation and/or license details for the model
+- If you have questions about this model, please contact PERSON@ORG.ORG
+
+# Intended use
+
+- The primary intended uses of this model are ...
+- The primary intended users of this model are ...
+- Some use cases are out of scope for this model, such as ...
+
+# Important aspects/factors
+
+- Aspects or factors (demographic, environmental, technical) that are relevant to the context of this model are ...
+- In evaluating this model, we examined aspects such as ...
+
+# Metrics
+
+- The metrics used to evaluate this model are ...
+- These metrics are computed via ...
+- We chose these metrics because ...
+
+# Training data & evaluation data
+
+- The training dataset for this model was ...
+- The training dataset for this model has the "prototype" or signature:
+
+```{r}
+glimpse(v$prototype)
+```
+
+- The evaluation dataset used in this model card is ...
+- We chose this evaluation data because ...
+
+```{r}
+# evaluation data
+gss_val <- read_feather(file = "data/gss-val.feather")
+
+## consider using a package like skimr or DataExplorer for automated
+## presentation of evaluation data characteristics
+```
+
+# Quantitative analyses {.tabset}
+
+```{r}
+## compute predictions for your evaluation data
+## load packages needed for prediction:
+library(parsnip)
+library(workflows)
+preds <- augment(v, gss_val)
+```
+
+## Overall model performance
+
+```{r}
+preds |>
+  metrics(grass, .pred_class)
+```
+
+## Disaggregated model performance
+
+```{r}
+preds |>
+  group_by(race) |>
+  metrics(grass, .pred_class)
+```
+
+## Visualize model performance
+
+```{r}
+#| fig-height: 3
+library(probably)
+
+cal_plot_breaks(preds, .pred_class, `.pred_should be legal`)
+```
+
+## Make a custom plot
+
+```{r}
+# add code here
+```
+
+# Ethical considerations
+
+- We considered ...
+
+# Caveats & recommendations
+
+- This model does ...
+- This model does not ...
+- We recommend ...
