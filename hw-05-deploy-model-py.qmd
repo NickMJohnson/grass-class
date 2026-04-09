@@ -1,5 +1,6 @@
 ---
 title: "Model Card: your model title"
+author: "Nick Johnson"
 format: typst
 execute:
   echo: false
@@ -7,12 +8,110 @@ execute:
   warning: false
 ---
 
+
+# train_baseline
+```{python}
+import pandas as pd, numpy as np
+from sklearn.model_selection import train_test_split
+from sklearn.preprocessing import OneHotEncoder, StandardScaler
+from sklearn.compose import ColumnTransformer
+from sklearn.pipeline import Pipeline
+from sklearn.linear_model import LogisticRegression
+from sklearn.metrics import balanced_accuracy_score
+from sklearn.impute import SimpleImputer
+
+np.random.seed(22)
+train = pd.read_feather("data/gss-train.feather")
+val   = pd.read_feather("data/gss-val.feather")
+print(train)
+train.to_csv("data/gss-train.csv", index=False)
+# --- Target ---
+y = "grass"
+if y not in train.columns:
+    raise KeyError(f"Target '{y}' not found. Available columns: {list(train.columns)}")
+
+# Prefer these numeric and categorical candidates if they exist:
+prefer_num = [
+    "age","hrs1","wordsum"
+]
+prefer_cat = [
+    "sex","race","region","degree","partyid","gunlaw","pres20",
+    "hispanic","wrkstat","owngun","happy", "income16", "pray","sexfreq","polviews","fear","health","colath","letdie1","colmslm"
+]
+
+# Keep only those present in BOTH train and val, and not the target
+X_num = [c for c in prefer_num if c in train.columns and c in val.columns and c != y]
+X_cat = [c for c in prefer_cat if c in train.columns and c in val.columns and c != y]
+
+def not_all_nan(df, cols):
+    return [c for c in cols if df[c].notna().any()]
+
+X_num = not_all_nan(train, X_num)
+X_cat = not_all_nan(train, X_cat)
+X_num = not_all_nan(val, X_num)
+X_cat = not_all_nan(val, X_cat)
+
+if not X_num and not X_cat:
+    raise ValueError("No usable features after filtering (all-NaN?). Pick a few other columns.")
+
+print("Numeric features:", X_num)
+print("Categorical features:", X_cat)
+
+# ---- Safe preprocessing: impute then encode/scale ----
+numeric_pipe = Pipeline([
+    ("impute", SimpleImputer(strategy="median", add_indicator=True)),  # handles NaNs, adds missing flags
+    ("scale", StandardScaler())
+])
+categorical_pipe = Pipeline([
+    ("impute", SimpleImputer(strategy="most_frequent", add_indicator=True)),
+    ("onehot", OneHotEncoder(handle_unknown="ignore", sparse_output=True))
+])
+
+transformers = []
+if X_num: transformers.append(("num", numeric_pipe, X_num))
+if X_cat: transformers.append(("cat", categorical_pipe, X_cat))
+
+pre = ColumnTransformer(transformers, remainder="drop", sparse_threshold=1.0)
+
+clf = Pipeline([
+    ("pre", pre),
+    ("logreg", LogisticRegression(max_iter=500, class_weight="balanced"))
+])
+
+# ---- Fit & evaluate ----
+X_train = train[X_num + X_cat]
+X_val   = val[X_num + X_cat]
+
+clf.fit(X_train, train[y])
+pred_val = clf.predict(X_val)
+print("Balanced accuracy (val):", round(balanced_accuracy_score(val[y], pred_val), 4))
+```
+```{python}
+import vetiver, pins
+
+v = vetiver.VetiverModel(
+    model=clf,
+    model_name="gss-weed-py",
+    prototype_data=train[X_num + X_cat].iloc[:5],
+)
+
+board = pins.board_gcs(path="info-4940-models/bcs88/", allow_pickle_read=True)
+
+# Attach requirements via pins (works across versions)
+meta = {"requirements": ["scikit-learn", "pandas", "numpy"]}
+pins.pin_write(board, v, name="gss-weed-py", metadata=meta)
+
+print("Pinned versions:", pins.pin_versions(board, "gss-weed-py"))
+
+```
 ```{python}
 from IPython.display import display, Markdown
 import datetime
 display(Markdown(f"""
 ###### {datetime.date.today()}
 """))
+
+
 ```
 
 ```{python}
@@ -120,7 +219,7 @@ y_val = gss_val["grass"]
 
 # Get predicted probabilities for each class
 proba = v.model.predict_proba(X_val)
-class_index = list(v.model.classes_).index("should be legal") 
+class_index = list(v.model.classes_).index("should be legal")
 y_prob_pos = proba[:, class_index]
 y_pred = v.model.predict(X_val)
 
